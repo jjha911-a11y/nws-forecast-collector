@@ -4641,3 +4641,10 @@ forecast_updated_at,retrieved_at,forecast_date,lead_days,high_temp_f,low_temp_f,
 2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-12-03,4,61,47,60.0,45.0,5,6,NE,41.9,71,11,0.0,0,23,,Mostly Sunny,Mostly Cloudy,
 2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-12-04,5,60,45,60.0,47.0,5,8,N,41.4,64,35,0.0,0,66,,Partly Sunny then Slight Chance Rain Showers,Chance Rain Showers,slight_chance:rain_showers:light
 2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-12-05,6,60,,59.0,42.0,6,9,SSW,39.8,64,35,0.0,2,46,,Chance Rain Showers,,chance:rain_showers:light|slight_chance:rain_showers:light
+2026-11-29T09:03:32+00:00,2026-11-29T15:27:17Z,2026-11-29,0,66,50,66.0,51.0,5,9,ESE,37.7,48,1,0.0,0,62,10.0,Mostly Cloudy,Partly Cloudy,
+2026-11-29T09:03:32+00:00,2026-11-29T15:27:17Z,2026-11-30,1,68,52,67.0,47.0,9,18,SSW,38.7,51,52,0.0,0,42,10.0,Partly Sunny,Mostly Cloudy then Chance Rain Showers,
+2026-11-29T09:03:32+00:00,2026-11-29T15:27:17Z,2026-12-01,2,62,49,66.0,53.0,7,16,ESE,45.8,62,96,0.33,9,89,,Showers And Thunderstorms,Showers And Thunderstorms,chance:rain_showers:light|likely:rain_showers:light
+2026-11-29T09:03:32+00:00,2026-11-29T15:27:17Z,2026-12-02,3,62,46,61.0,47.0,9,16,NNE,46.5,76,96,0.73,12,74,,Rain Showers Likely,Mostly Clear,definite:rain_showers:light|slight_chance:thunderstorms:|likely:rain_showers:light|slight_chance:rain_showers:light
+2026-11-29T09:03:32+00:00,2026-11-29T15:27:17Z,2026-12-03,4,61,47,61.0,46.0,5,6,NE,42.0,65,11,0.0,0,22,,Mostly Sunny,Mostly Cloudy,
+2026-11-29T09:03:32+00:00,2026-11-29T15:27:17Z,2026-12-04,5,60,45,60.0,47.0,3,6,N,41.6,64,35,0.0,0,64,,Partly Sunny then Slight Chance Rain Showers,Chance Rain Showers,
+2026-11-29T09:03:32+00:00,2026-11-29T15:27:17Z,2026-12-05,6,60,43,60.0,42.0,5,8,SSW,41.5,65,35,0.13,6,55,,Chance Rain Showers,Partly Cloudy,slight_chance:rain_showers:light|chance:rain_showers:light
