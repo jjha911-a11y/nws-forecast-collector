@@ -4634,3 +4634,10 @@ forecast_updated_at,retrieved_at,forecast_date,lead_days,high_temp_f,low_temp_f,
 2026-11-28T18:33:25+00:00,2026-11-28T20:10:54Z,2026-12-02,4,61,45,61.0,51.0,12,18,NNW,46.5,76,93,0.73,16,76,,Rain Showers Likely,Mostly Clear,definite:rain_showers:light|slight_chance:thunderstorms:|likely:rain_showers:light|slight_chance:rain_showers:light
 2026-11-28T18:33:25+00:00,2026-11-28T20:10:54Z,2026-12-03,5,61,47,60.0,45.0,5,6,NNE,41.9,71,20,0.0,0,23,,Mostly Sunny,Mostly Cloudy then Slight Chance Rain Showers,
 2026-11-28T18:33:25+00:00,2026-11-28T20:10:54Z,2026-12-04,6,61,45,60.0,47.0,5,8,NNE,41.4,64,28,0.0,0,66,,Chance Rain Showers,Chance Rain Showers,slight_chance:rain_showers:light
+2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-11-29,0,66,50,68.0,51.0,5,9,ESE,36.5,44,1,0.0,0,54,10.0,Mostly Cloudy,Partly Cloudy,
+2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-11-30,1,68,52,67.0,47.0,8,15,SSW,39.2,52,52,0.0,0,42,,Partly Sunny,Mostly Cloudy then Chance Light Rain,
+2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-12-01,2,62,49,65.0,52.0,7,13,ESE,46.0,62,96,0.47,21,87,,Light Rain Likely then Showers And Thunderstorms,Showers And Thunderstorms then Light Rain,numerous:rain_showers:light|isolated:thunderstorms:|definite:rain_showers:light
+2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-12-02,3,62,46,61.0,51.0,12,18,NNE,46.5,76,93,0.73,16,76,,Light Rain Likely,Mostly Clear,definite:rain_showers:light|slight_chance:thunderstorms:|likely:rain_showers:light|slight_chance:rain_showers:light
+2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-12-03,4,61,47,60.0,45.0,5,6,NE,41.9,71,11,0.0,0,23,,Mostly Sunny,Mostly Cloudy,
+2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-12-04,5,60,45,60.0,47.0,5,8,N,41.4,64,35,0.0,0,66,,Partly Sunny then Slight Chance Rain Showers,Chance Rain Showers,slight_chance:rain_showers:light
+2026-11-29T06:33:29+00:00,2026-11-29T07:16:08Z,2026-12-05,6,60,,59.0,42.0,6,9,SSW,39.8,64,35,0.0,2,46,,Chance Rain Showers,,chance:rain_showers:light|slight_chance:rain_showers:light
