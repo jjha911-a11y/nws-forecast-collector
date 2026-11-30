@@ -4662,3 +4662,10 @@ forecast_updated_at,retrieved_at,forecast_date,lead_days,high_temp_f,low_temp_f,
 2026-11-29T21:43:09+00:00,2026-11-30T00:16:18Z,2026-12-03,3,61,48,60.0,46.0,3,5,ENE,45.0,74,19,0.0,0,26,,Mostly Sunny,Mostly Cloudy then Slight Chance Rain Showers,
 2026-11-29T21:43:09+00:00,2026-11-30T00:16:18Z,2026-12-04,4,61,45,60.0,49.0,5,8,ENE,45.5,72,54,0.02,0,71,,Chance Rain Showers,Chance Rain Showers,slight_chance:rain_showers:light|chance:rain_showers:light
 2026-11-29T21:43:09+00:00,2026-11-30T00:16:18Z,2026-12-05,5,61,42,59.0,40.0,9,14,SW,42.5,73,54,0.06,6,55,,Slight Chance Rain Showers then Mostly Sunny,Partly Cloudy,slight_chance:rain_showers:light
+2026-11-30T06:33:33+00:00,2026-11-30T08:05:31Z,2026-11-30,0,68,51,67.0,46.0,9,18,SSW,40.2,55,18,0.0,0,35,10.0,Partly Sunny,Mostly Cloudy then Slight Chance Light Rain,
+2026-11-30T06:33:33+00:00,2026-11-30T08:05:31Z,2026-12-01,1,63,51,66.0,51.0,8,16,ESE,45.4,62,99,0.08,8,81,,Light Rain Likely then Showers And Thunderstorms,Showers And Thunderstorms then Light Rain,slight_chance:rain:light|chance:rain:light|likely:rain:light
+2026-11-30T06:33:33+00:00,2026-11-30T08:05:31Z,2026-12-02,2,61,46,60.0,52.0,13,22,ENE,49.6,79,99,0.6,10,81,,Light Rain Likely,Mostly Clear,definite:rain_showers:light|slight_chance:thunderstorms:|definite:rain:light|likely:rain:light|chance:rain:light
+2026-11-30T06:33:33+00:00,2026-11-30T08:05:31Z,2026-12-03,3,62,48,61.0,46.0,3,6,SE,44.5,71,25,0.0,0,28,,Mostly Sunny,Mostly Cloudy then Chance Rain Showers,
+2026-11-30T06:33:33+00:00,2026-11-30T08:05:31Z,2026-12-04,4,61,45,60.0,50.0,7,14,SSE,46.5,74,58,0.0,0,79,,Rain Showers Likely,Rain Showers Likely,chance:rain_showers:light
+2026-11-30T06:33:33+00:00,2026-11-30T08:05:31Z,2026-12-05,5,60,42,58.0,40.0,9,13,WSW,42.5,72,58,0.04,5,58,,Chance Rain Showers then Mostly Sunny,Partly Cloudy,likely:rain_showers:light|chance:rain_showers:light
+2026-11-30T06:33:33+00:00,2026-11-30T08:05:31Z,2026-12-06,6,58,,57.0,42.0,5,8,NNE,39.0,69,45,0.0,3,42,,Chance Rain Showers,,chance:rain_showers:light
