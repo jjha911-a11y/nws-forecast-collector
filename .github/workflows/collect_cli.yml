@@ -7,6 +7,15 @@ on:
   schedule:
     - cron: "0 18 * * *"
   workflow_dispatch:
+    inputs:
+      repair:
+        description: "Repair stored days from the Iowa State archive"
+        type: boolean
+        default: false
+      final:
+        description: "With repair: also replace afternoon temperature and wind readings with final ones"
+        type: boolean
+        default: false
 
 # Only one run at a time — prevents duplicate writes if manually triggered
 # while a scheduled run is in progress.
@@ -40,7 +49,7 @@ jobs:
         run: git pull --rebase origin main
 
       - name: Collect CLI observation
-        run: python collect_cli.py
+        run: python collect_cli.py ${{ inputs.repair && '--repair' || '' }} ${{ inputs.repair && inputs.final && '--final' || '' }}
 
       - name: Commit updated observation data
         run: |
