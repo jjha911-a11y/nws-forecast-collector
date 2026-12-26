@@ -9,6 +9,11 @@ on:
     - cron: "45 12 * * *"   # 12:45 UTC
     - cron: "45 18 * * *"   # 18:45 UTC
   workflow_dispatch:
+    inputs:
+      fill_archive:
+        description: "Fill older gaps from the Iowa State archive"
+        type: boolean
+        default: false
 
 # Separate concurrency group from forecast collector so both can
 # run in the same window without blocking each other.
@@ -41,7 +46,7 @@ jobs:
         run: git pull --rebase origin main
 
       - name: Collect METAR observations
-        run: python collect_metar.py
+        run: python collect_metar.py ${{ inputs.fill_archive && '--fill-archive' || '' }}
 
       - name: Commit updated METAR data
         run: |
