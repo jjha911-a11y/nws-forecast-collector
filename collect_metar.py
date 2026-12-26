@@ -20,15 +20,21 @@ Data model:
   same-day verification, or join all leads for lead-time analysis).
 
 Scheduled: runs alongside collect_forecast.py (4x daily).
+
+Older gaps: `python collect_metar.py --fill-archive` adds any observation
+missing since the first stored row, from Iowa State University's ASOS archive
+(https://mesonet.agron.iastate.edu). Run it by hand; it is not scheduled.
 """
 
+import argparse
 import requests
 import csv
 import math
 import os
+import re
 import sys
 import time
-from datetime import datetime, timezone, date
+from datetime import datetime, timedelta, timezone, date
 
 # ── Configuration ──────────────────────────────────────────────────────────────
 STATION     = "KLAS"
@@ -36,6 +42,8 @@ OUTPUT_FILE = "data/observations_metar.csv"
 LOOKBACK_HOURS = 360 # all 15 days the API keeps, in one request (~400 rows)
 
 AWC_BASE = "https://aviationweather.gov/api/data/metar"
+IEM_BASE = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
+IEM_PAUSE_S = 30     # the archive refuses closely spaced requests
 HEADERS  = {
     "User-Agent": "METAR-Collector/1.0 (github-actions; klas-verification)",
     "Accept":     "application/json",
@@ -132,14 +140,15 @@ def parse_visibility(vis_str):
     except ValueError:
         return s, None
 
-def parse_clouds(cloud_list):
+def parse_clouds(cloud_list, cover=None):
     """
     Parse AWC clouds array: [{"cover": "FEW", "base": 2500}, ...]
     Returns (sky_cover_pct, ceiling_ft, cloud_layer_string).
     Ceiling = lowest BKN, OVC, or VV layer.
+    A clear sky comes with no layers, only cover = "CLR" or "SKC".
     """
     if not cloud_list:
-        return None, None, ""
+        return (0 if cover in ("CLR", "SKC") else None), None, ""
 
     sky_pct = 0
     ceiling = None
@@ -268,7 +277,7 @@ def parse_observation(ob, retrieved_at):
     vis_str, vis_num = parse_visibility(ob.get("visib"))
 
     # Clouds
-    sky_pct, ceil_ft, cloud_str = parse_clouds(ob.get("clouds", []))
+    sky_pct, ceil_ft, cloud_str = parse_clouds(ob.get("clouds", []), ob.get("cover"))
 
     # Flight category (use AWC's if available, else compute)
     fc = ob.get("flightCategory") or flight_category(vis_num, ceil_ft)
@@ -320,6 +329,94 @@ def parse_observation(ob, retrieved_at):
     }
 
 
+# ── Iowa State archive ─────────────────────────────────────────────────────────
+def decode_raw(raw, obs_time, metar_type):
+    """
+    Decode a raw US METAR into the same fields the AWC API returns, so archive
+    rows go through parse_observation() and match the rest of the file.
+    """
+    body, _, remarks = raw.partition(" RMK")
+    num = lambda x: int(x) if float(x) == int(float(x)) else float(x)
+    ob  = {"obsTime": int(obs_time.timestamp()), "metarType": metar_type,
+           "rawOb": f"{metar_type} {raw}"}
+
+    m = re.search(r" (\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(?:KT)?(?= )", body)
+    if m:
+        ob["wdir"] = "VRB" if m[1] == "VRB" else int(m[1])
+        ob["wspd"] = int(m[2])
+        if m[3]: ob["wgst"] = int(m[3])
+
+    m = re.search(r" (M?)(?:(\d+) )?(\d+)(?:/(\d+))?SM\b", body)
+    if m:
+        vis = int(m[3]) / int(m[4] or 1) + int(m[2] or 0)
+        ob["visib"] = "10+" if vis >= 10 else num(round(vis, 2))
+        # Present weather sits between visibility and the first cloud group
+        wx = re.split(r" (?:CLR|SKC|(?:FEW|SCT|BKN|OVC|VV)\d{3}|M?\d{2}/)", body[m.end():])[0]
+        wx = re.sub(r"\bR\d{2}[LCR]?/\S+", "", wx).split()
+        if wx: ob["wxString"] = " ".join(wx)
+
+    ob["clouds"] = [{"cover": c, "base": int(b) * 100}
+                    for c, b in re.findall(r" (FEW|SCT|BKN|OVC|VV)(\d{3})", body)]
+    m = re.search(r" (CLR|SKC)\b", body)
+    if m: ob["cover"] = m[1]
+
+    # Tenths from the remarks when present, otherwise the whole-degree group
+    m = re.search(r" T([01])(\d{3})([01])(\d{3})\b", remarks)
+    if m:
+        ob["temp"] = num((-1 if m[1] == "1" else 1) * int(m[2]) / 10)
+        ob["dewp"] = num((-1 if m[3] == "1" else 1) * int(m[4]) / 10)
+    else:
+        m = re.search(r" (M?\d{2})/(M?\d{2})\b", body)
+        if m: ob["temp"], ob["dewp"] = (int(x.replace("M", "-")) for x in m.groups())
+
+    m = re.search(r" A(\d{4})\b", body)
+    if m: ob["altim"] = int(m[1]) / 100
+    m = re.search(r" SLP(\d{3})\b", remarks)
+    if m: ob["slp"] = num(int(m[1]) / 10 + (900 if int(m[1]) >= 500 else 1000))
+
+    # The API reports a trace as 0.005
+    amount = lambda x: 0.005 if int(x) == 0 else int(x) / 100
+    m = re.search(r" P(\d{4})\b", remarks)
+    if m: ob["precip"] = amount(m[1])
+    m = re.search(r" 6(\d{4})\b", remarks)
+    if m: ob["pcp6hr" if (obs_time.hour + 1) % 6 == 0 else "pcp3hr"] = amount(m[1])
+    m = re.search(r" 7(\d{4})\b", remarks)
+    if m: ob["pcp24hr"] = amount(m[1])
+    return ob
+
+
+def fetch_archive(first_day):
+    """All observations from first_day to now, as AWC-style dicts."""
+    end, found = datetime.now(timezone.utc) + timedelta(days=1), {}
+    for n, (code, kind) in enumerate((("3", "METAR"), ("4", "SPECI"))):
+        if n: time.sleep(IEM_PAUSE_S)
+        params = {
+            "station": STATION[1:], "data": "metar", "tz": "Etc/UTC",
+            "format": "onlycomma", "latlon": "no", "missing": "empty", "report_type": code,
+            "year1": first_day.year, "month1": first_day.month, "day1": first_day.day,
+            "year2": end.year, "month2": end.month, "day2": end.day,
+        }
+        for attempt in range(1, 5):
+            resp = requests.get(IEM_BASE, params=params, headers={"User-Agent": HEADERS["User-Agent"]},
+                                timeout=180)
+            if resp.status_code not in (429, 503) or attempt == 4: break
+            print(f"    Archive is busy — waiting {IEM_PAUSE_S * attempt}s…")
+            time.sleep(IEM_PAUSE_S * attempt)
+        resp.raise_for_status()
+        rows = list(csv.DictReader(resp.text.splitlines()))
+        if not rows or "metar" not in rows[0]:
+            raise RuntimeError(f"unexpected archive reply: {resp.text[:200]!r}")
+        print(f"  Archive returned {len(rows)} {kind} reports")
+        for r in rows:
+            raw = " ".join(r["metar"].split())
+            if not raw.startswith(STATION + " "): continue
+            when = datetime.strptime(r["valid"], "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+            # A corrected report (COR) replaces the original for the same time
+            if when not in found or " COR " in raw:
+                found[when] = decode_raw(raw, when, kind)
+    return [found[t] for t in sorted(found)]
+
+
 # ── CSV helpers ────────────────────────────────────────────────────────────────
 def ensure_output_file():
     os.makedirs("data", exist_ok=True)
@@ -356,9 +453,10 @@ def load_existing_timestamps():
 
 def repair_existing():
     """
-    Correct rows stored before Dec 2026: humidity came from a wrong formula
-    and altimeter_inhg held hPa. Only those two columns are touched, and the
-    file is rewritten only if something changes, so this is safe every run.
+    Correct rows stored before Dec 2026: humidity came from a wrong formula,
+    altimeter_inhg held hPa, and clear skies left sky_cover_pct blank. Only
+    those columns are touched, and the file is rewritten only if something
+    changes, so this is safe every run.
     """
     with open(OUTPUT_FILE, newline="") as f:
         rows = list(csv.DictReader(f))
@@ -369,6 +467,8 @@ def repair_existing():
             "relative_humidity": row["relative_humidity"] if rh is None else str(rh),
             "altimeter_inhg":    row["altimeter_inhg"] if alt is None else str(alt),
         }
+        if row["sky_cover_pct"] == "" and re.search(r" (CLR|SKC)\b", row["raw_metar"].partition(" RMK")[0]):
+            fixed["sky_cover_pct"] = "0"
         if any(row[k] != val for k, val in fixed.items()):
             row.update(fixed)
             changed += 1
@@ -379,11 +479,11 @@ def repair_existing():
             writer.writeheader()
             writer.writerows(rows)
         os.replace(tmp, OUTPUT_FILE)
-    print(f"  Repaired rows (humidity/altimeter): {changed}")
+    print(f"  Repaired rows: {changed}")
 
 
 # ── Main ───────────────────────────────────────────────────────────────────────
-def main():
+def main(fill_archive=False):
     retrieved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     print(f"METAR Collector — {STATION}")
     print(f"Output: {OUTPUT_FILE}")
@@ -394,9 +494,16 @@ def main():
     existing = load_existing_timestamps()
     print(f"  Existing observations in CSV: {len(existing)}")
 
-    print(f"  Fetching last {LOOKBACK_HOURS} hours of METARs…")
-    observations = fetch_metars(hours=LOOKBACK_HOURS)
-    print(f"  Got {len(observations)} observations from API")
+    if fill_archive:
+        if not existing: raise RuntimeError("no stored rows, so there are no gaps to fill")
+        first = min(existing)
+        print(f"  Filling gaps since {first} from the Iowa State archive…")
+        start = datetime.fromisoformat(first.replace("Z", "+00:00"))
+        observations = [ob for ob in fetch_archive(start) if ob["obsTime"] >= start.timestamp()]
+    else:
+        print(f"  Fetching last {LOOKBACK_HOURS} hours of METARs…")
+        observations = fetch_metars(hours=LOOKBACK_HOURS)
+        print(f"  Got {len(observations)} observations from API")
 
     written = 0
     skipped = 0
@@ -440,8 +547,11 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="KLAS METAR collector")
+    parser.add_argument("--fill-archive", action="store_true",
+                        help="fill older gaps from the Iowa State archive")
     try:
-        main()
+        main(parser.parse_args().fill_archive)
     except requests.exceptions.RequestException as e:
         print(f"\nERROR: Network request failed: {e}", file=sys.stderr)
         sys.exit(1)
