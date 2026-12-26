@@ -4107,7 +4107,7 @@ function renderDaySummary(rows) {
   document.getElementById('dsMaxWind').textContent = winds.length ? Math.max(...winds).toFixed(0) + ' mph' : '—';
   document.getElementById('dsMaxGust').textContent = gusts.length ? Math.max(...gusts).toFixed(0) + ' mph' : '—';
   document.getElementById('dsMinVis').textContent  = vis.length   ? Math.min(...vis).toFixed(1) + ' SM' : '—';
-  document.getElementById('dsPrecip').textContent  = p24.length   ? Math.max(...p24).toFixed(2) + '"' : '0.00"';
+  document.getElementById('dsPrecip').textContent  = p24.length   ? (Math.max(...p24) === 0.001 ? 'T' : Math.max(...p24).toFixed(2) + '"') : '0.00"';
   document.getElementById('drillSummary').style.display = '';
 }
 
