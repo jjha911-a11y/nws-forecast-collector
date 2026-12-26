@@ -552,6 +552,9 @@ input[type="file"] { display: none; }
   <button class="tab-btn" data-tab="metar">
     Hourly Drill-Down
   </button>
+  <button class="tab-btn" data-tab="rtma">
+    RTMA Analysis
+  </button>
   <button class="tab-btn" data-tab="cli">
     CLI Record
   </button>
@@ -725,6 +728,9 @@ input[type="file"] { display: none; }
   </div>
 </section>
 
+
+<!-- ── RTMA ANALYSIS ─────────────────────────────────────────────────── -->
+<section class="panel" id="panel-rtma"></section>
 
 <!-- ── NBM GUIDANCE ────────────────────────────────────────────────── -->
 <section class="panel" id="panel-nbm">
@@ -5960,6 +5966,268 @@ document.getElementById('qLastMonth').addEventListener('click', () => {
   });
 
   update();
+})();
+</script>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     RTMA ANALYSIS — 15-minute NOAA grid values for KLAS and downtown
+     Data loads when the tab is first opened, so other tabs stay fast.
+════════════════════════════════════════════════════════════════════════ -->
+<script>
+'use strict';
+(function () {
+
+$('panel-rtma').innerHTML = `
+  <div class="date-picker-bar">
+    <span class="filter-label">Select Date</span>
+    <button class="date-nav-btn" id="rtPrev" title="Previous day" aria-label="Previous day">◀</button>
+    <input type="date" class="filter-select" id="rtDate" aria-label="Date">
+    <button class="date-nav-btn" id="rtNext" title="Next day" aria-label="Next day">▶</button>
+    <span class="filter-label">Statistics</span>
+    <select class="filter-select" id="rtPeriod" aria-label="Statistics period">
+      <option value="7">Last 7 days</option>
+      <option value="30" selected>Last 30 days</option>
+      <option value="90">Last 90 days</option>
+      <option value="100000">All data</option>
+    </select>
+    <button class="btn btn-amber" id="btnRtLoad">Reload</button>
+    <span style="font-family:var(--mono);font-size:11px;color:var(--text-dim);" id="rtInfo" role="status"></span>
+  </div>
+
+  <div class="metric-row" id="rtTiles"></div>
+
+  <div class="chart-card" style="margin-bottom:12px;">
+    <div class="cc-header">
+      <span class="cc-title">Temperature</span>
+      <span class="cc-sub">RTMA analysis and KLAS METAR · standard time (PST)</span>
+    </div>
+    <div class="chart-wrap-tall"><canvas id="rtTempChart"></canvas></div>
+  </div>
+
+  <div class="chart-card" style="margin-bottom:12px;">
+    <div class="cc-header">
+      <span class="cc-title">Wind Speed</span>
+      <span class="cc-sub">sustained · standard time (PST)</span>
+    </div>
+    <div class="chart-wrap"><canvas id="rtWindChart"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <div class="cc-header">
+      <span class="cc-title">Daily Highs &amp; Lows</span>
+      <span class="cc-sub" id="rtDailySub"></span>
+    </div>
+    <div style="overflow-x:auto;max-height:420px;overflow-y:auto;margin-top:10px;">
+      <table class="breakdown-table">
+        <thead><tr>
+          <th>Date</th>
+          <th>Fcst High (D1)</th><th>CLI High</th><th>RTMA KLAS</th><th>RTMA Downtown</th>
+          <th>Fcst Low (D1)</th><th>CLI Low</th><th>RTMA KLAS</th><th>RTMA Downtown</th>
+        </tr></thead>
+        <tbody id="rtDailyBody"></tbody>
+      </table>
+    </div>
+    <p style="font-size:13px;color:var(--text-dim);margin-top:12px;">
+      °F (°C). RTMA uses the KLAS observation as an input, so its agreement with KLAS is a consistency
+      check, not independent verification. Its highs and lows come from readings 15 or 60 minutes apart,
+      so they can miss a brief peak that the CLI records. * marks a day with missing hours.
+    </p>
+  </div>
+`;
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+const num   = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+const mean  = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+const mae   = a => mean(a.map(Math.abs));
+const toC   = f => (f - 32) * 5 / 9;
+const sign  = (v, d = 1) => (v > 0 ? '+' : '') + v.toFixed(d);
+const DAY   = 86400000, PST = 8 * 3600000;       // CLI days run on standard time all year
+const lstDay  = ms => new Date(ms - PST).toISOString().slice(0, 10);
+const lstHour = ms => ((ms - PST) % DAY) / 3600000;
+const shift   = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
+const clock   = h => `${String(Math.floor(h + 1e-6) % 24).padStart(2, '0')}:${String(Math.round((h % 1) * 60) % 60).padStart(2, '0')}`;
+
+const RT = { rows: null, days: {}, metar: [], loading: false };
+let tempChart = null, windChart = null;
+
+function dataUrl() {
+  if (/^https?:$/.test(location.protocol)) return `data/observations_rtma.csv?t=${Date.now()}`;
+  const owner = $('ghOwner').value.trim(), repo = $('ghRepo').value.trim();
+  return owner && repo
+    ? `https://raw.githubusercontent.com/${owner}/${repo}/main/data/observations_rtma.csv` : null;
+}
+
+// ── Load ───────────────────────────────────────────────────────────────────
+async function load() {
+  if (RT.loading) return;
+  const url = dataUrl();
+  if (!url) { $('rtInfo').textContent = 'Enter the GitHub owner and repo under Data Source, then Reload'; return; }
+  RT.loading = true;
+  $('rtInfo').textContent = 'Loading…';
+  try {
+    const resp = await fetch(url);
+    if (resp.status === 404) throw new Error('No RTMA data yet. Run "Collect RTMA Analysis" in GitHub Actions');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const seen = new Set();
+    RT.rows = parseCSV(await resp.text())
+      .map(r => ({ ms: Date.parse(r.valid_time_utc), site: r.site, day: r.climate_date,
+                   t: num(r.temp_f), td: num(r.dewpoint_f), dir: num(r.wind_dir_deg), w: num(r.wind_speed_mph) }))
+      .filter(r => !isNaN(r.ms) && r.t !== null && !seen.has(r.ms + r.site) && seen.add(r.ms + r.site))
+      .sort((a, b) => a.ms - b.ms);
+    if (!RT.rows.length) throw new Error('The RTMA file has no rows yet');
+    RT.days = {};
+    for (const r of RT.rows) ((RT.days[r.day] ??= {})[r.site] ??= []).push(r);
+    const days = Object.keys(RT.days).sort();
+    $('rtDate').min = days[0];
+    $('rtDate').max = days[days.length - 1];
+    if (!RT.days[$('rtDate').value]) $('rtDate').value = days[days.length - 1];
+    log(`Loaded ${RT.rows.length} RTMA rows`, 'ok');
+    render();
+  } catch (e) {
+    $('rtInfo').textContent = e.message;
+    log(`RTMA: ${e.message}`, 'err');
+  }
+  RT.loading = false;
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function render() {
+  if (!RT.rows) return;
+  RT.metar = STATE.metar.map(m => ({ ms: Date.parse(m.obs_time_utc), type: m.metar_type,
+                                     t: num(m.temp_f), w: num(m.wind_speed_mph) }))
+                        .filter(m => !isNaN(m.ms)).sort((a, b) => a.ms - b.ms);
+  const last = RT.rows[RT.rows.length - 1].ms;
+  const from = shift(lstDay(last), 1 - Number($('rtPeriod').value));
+  const daily = dailyRows(from);
+  renderTiles(last, from, daily);
+  renderDaily(daily);
+  renderDay();
+}
+
+function tile(label, value, sub) {
+  return `<div class="metric-tile"><div class="mt-label">${label}</div>
+    <div class="mt-value amber-text">${value}</div><div class="mt-sub">${sub}</div></div>`;
+}
+
+function diffTile(label, diffs, unit, metric, what) {
+  if (!diffs.length) return tile(label, '—', 'no matching data');
+  const b = mean(diffs);
+  return tile(label, `${sign(b)}${unit}`,
+    `(${sign(b * metric.k)}${metric.u}) avg · MAE ${mae(diffs).toFixed(1)}${unit} · ${diffs.length.toLocaleString()} ${what}`);
+}
+
+function renderTiles(last, from, daily) {
+  const now = site => RT.rows.filter(r => r.site === site).pop();
+  const latest = (label, r) => r ? tile(label, `${r.t.toFixed(1)}°F`,
+    `(${toC(r.t).toFixed(1)}°C) · ${r.day.slice(5)} ${clock(lstHour(r.ms))} PST`) : tile(label, '—', 'no data');
+
+  // Routine METARs post near :56, so pair each with the next :00 analysis
+  const klas = new Map(RT.rows.filter(r => r.site === 'KLAS' && r.day >= from).map(r => [r.ms, r]));
+  const dT = [], dW = [];
+  for (const m of RT.metar) {
+    if (m.type !== 'METAR') continue;
+    const hour = Math.round(m.ms / 3600000) * 3600000;
+    const r = Math.abs(hour - m.ms) <= 600000 && klas.get(hour);
+    if (!r) continue;
+    if (m.t !== null) dT.push(r.t - m.t);
+    if (m.w !== null && r.w !== null) dW.push(r.w - m.w);
+  }
+  const pair = (a, b) => daily.filter(d => d[a] !== null && d[b] !== null && d.full).map(d => d[a] - d[b]);
+  const C = { k: 5 / 9, u: '°C' }, MS = { k: 0.44704, u: ' m/s' };
+  $('rtTiles').innerHTML =
+    latest('KLAS latest', now('KLAS')) +
+    latest('Downtown latest', now('DOWNTOWN')) +
+    diffTile('RTMA − METAR temp', dT, '°F', C, 'obs') +
+    diffTile('RTMA − METAR wind', dW, ' mph', MS, 'obs') +
+    diffTile('Downtown − KLAS high', pair('dHi', 'kHi'), '°F', C, 'days') +
+    diffTile('Downtown − KLAS low', pair('dLo', 'kLo'), '°F', C, 'days');
+  $('rtInfo').textContent = `${RT.rows.length.toLocaleString()} rows · ${Object.keys(RT.days).length} days`;
+}
+
+function dailyRows(from) {
+  const cli = Object.fromEntries(STATE.cli.map(r => [r.obs_date, r]));
+  const fc = {};                                  // latest snapshot issued one day ahead
+  for (const f of STATE.forecasts) {
+    if (parseInt(f.lead_days) !== 1) continue;
+    const p = fc[f.forecast_date];
+    if (!p || (f.retrieved_at || '') > (p.retrieved_at || '')) fc[f.forecast_date] = f;
+  }
+  return Object.keys(RT.days).filter(d => d >= from).sort().reverse().map(d => {
+    const k = RT.days[d].KLAS || [], n = RT.days[d].DOWNTOWN || [];
+    const ext = (a, fn) => a.length ? fn(...a.map(r => r.t)) : null;
+    const hours = a => new Set(a.map(r => Math.floor(lstHour(r.ms)))).size;
+    return { d, full: hours(k) === 24 && hours(n) === 24,
+      fHi: num(fc[d]?.high_temp_f), fLo: num(fc[d]?.low_temp_f),
+      cHi: num(cli[d]?.max_temp_f), cLo: num(cli[d]?.min_temp_f),
+      kHi: ext(k, Math.max), kLo: ext(k, Math.min), dHi: ext(n, Math.max), dLo: ext(n, Math.min) };
+  });
+}
+
+function renderDaily(rows) {
+  const c = (v, d) => `<td>${v === null ? '—' : `${v.toFixed(d)} <span style="color:var(--text-dim)">(${toC(v).toFixed(1)})</span>`}</td>`;
+  $('rtDailyBody').innerHTML = rows.map(r => `<tr><td>${r.d}${r.full ? '' : ' *'}</td>
+    ${c(r.fHi, 0)}${c(r.cHi, 0)}${c(r.kHi, 1)}${c(r.dHi, 1)}
+    ${c(r.fLo, 0)}${c(r.cLo, 0)}${c(r.kLo, 1)}${c(r.dLo, 1)}</tr>`).join('');
+  // Same days for both references, so the two errors are comparable
+  const v = rows.filter(r => r.full && r.fHi !== null && r.cHi !== null);
+  $('rtDailySub').textContent = v.length
+    ? `day-ahead high MAE: ${mae(v.map(r => r.fHi - r.cHi)).toFixed(1)}°F vs CLI, ` +
+      `${mae(v.map(r => r.fHi - r.kHi)).toFixed(1)}°F vs RTMA (${v.length} complete days)` : '';
+}
+
+function lineOptions(unit, metric) {
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: 'nearest', axis: 'x', intersect: false },
+    plugins: {
+      legend: { labels: { color: '#a8cce0', font: { size: 11 } } },
+      tooltip: { callbacks: {
+        title: items => items.length ? `${clock(items[0].parsed.x)} PST` : '',
+        label: c => ` ${c.dataset.label}: ${c.parsed.y.toFixed(1)}${unit} (${metric(c.parsed.y)})`,
+      } },
+    },
+    scales: {
+      x: { type: 'linear', min: 0, max: 24, grid: { color: CHART_DEFAULTS.grid },
+           ticks: { color: '#7a9cb0', stepSize: 3, callback: v => v === 24 ? '24:00' : clock(v) } },
+      y: { grid: { color: CHART_DEFAULTS.grid }, ticks: { color: '#7a9cb0' },
+           title: { display: true, text: unit.trim(), color: '#7a9cb0' } },
+    },
+  };
+}
+
+function renderDay() {
+  const day = $('rtDate').value, sites = RT.days[day] || {};
+  const metar = RT.metar.filter(m => lstDay(m.ms) === day);
+  const sets = key => {
+    const pts = a => (a || []).filter(r => r[key] !== null).map(r => ({ x: lstHour(r.ms), y: r[key] }));
+    return [
+      { label: 'RTMA KLAS', data: pts(sites.KLAS), borderColor: '#e8a020', borderWidth: 2, pointRadius: 0 },
+      { label: 'RTMA Downtown', data: pts(sites.DOWNTOWN), borderColor: '#2ec4e8', borderWidth: 2, pointRadius: 0 },
+      { label: 'METAR KLAS', data: pts(metar), borderColor: '#f0f8ff', backgroundColor: '#f0f8ff', showLine: false, pointRadius: 3 },
+    ];
+  };
+  tempChart?.destroy();
+  windChart?.destroy();
+  tempChart = new Chart($('rtTempChart'), { type: 'line', data: { datasets: sets('t') },
+    options: lineOptions('°F', v => `${toC(v).toFixed(1)}°C`) });
+  const wo = lineOptions(' mph', v => `${(v * 0.44704).toFixed(1)} m/s`);
+  wo.scales.y.beginAtZero = true;
+  windChart = new Chart($('rtWindChart'), { type: 'line', data: { datasets: sets('w') }, options: wo });
+}
+
+// ── Events ─────────────────────────────────────────────────────────────────
+document.querySelector('.tab-btn[data-tab="rtma"]').addEventListener('click', () => RT.rows ? render() : load());
+$('btnRtLoad').addEventListener('click', load);
+$('rtPeriod').addEventListener('change', render);
+$('rtDate').addEventListener('change', () => RT.rows && renderDay());
+const step = n => {
+  if (!RT.rows) return;
+  const d = shift($('rtDate').value, n);
+  if (d >= $('rtDate').min && d <= $('rtDate').max) { $('rtDate').value = d; renderDay(); }
+};
+$('rtPrev').addEventListener('click', () => step(-1));
+$('rtNext').addEventListener('click', () => step(1));
+
 })();
 </script>
 

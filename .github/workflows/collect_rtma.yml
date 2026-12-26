@@ -1,0 +1,79 @@
+name: Collect RTMA Analysis
+
+# 4x daily, offset from the other collectors. Late starts are fine: each run
+# fills every gap in the last 48 hours, and the source files are not removed.
+on:
+  schedule:
+    - cron: "35 3 * * *"
+    - cron: "35 9 * * *"
+    - cron: "35 15 * * *"
+    - cron: "35 21 * * *"
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Backfill from this date (YYYY-MM-DD). Blank = last 48 hours"
+        required: false
+        default: ""
+      step:
+        description: "Minutes between analyses (60 is best for a long backfill)"
+        type: choice
+        options: ["60", "15"]
+        default: "60"
+
+concurrency:
+  group: rtma-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Collect RTMA analyses
+        id: collect
+        env:
+          START: ${{ inputs.start }}
+          STEP: ${{ inputs.step }}
+        run: |
+          if [ -n "$START" ]; then
+            python collect_rtma.py --start "$START" --step "$STEP"
+          else
+            python collect_rtma.py
+          fi
+
+      # Runs even if collection stopped early, so finished batches are kept
+      - name: Commit updated RTMA data
+        if: always() && steps.collect.outcome != 'skipped'
+        run: |
+          [ -f data/observations_rtma.csv ] || { echo "Nothing collected."; exit 0; }
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/observations_rtma.csv
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "rtma analysis: $(date -u +"%Y-%m-%d %H:%M UTC")"
+          # Another collector may have pushed meanwhile: rebase and retry
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin "$GITHUB_REF_NAME" && git push && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
