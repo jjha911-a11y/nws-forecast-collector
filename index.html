@@ -3990,7 +3990,7 @@ document.getElementById('panel-metar').innerHTML = `
                 <th>Vis SM</th>
                 <th>Sky%</th>
                 <th>Ceil ft</th>
-                <th>Altim</th>
+                <th>Altim inHg</th>
                 <th>WX</th>
                 <th>Flight Cat</th>
               </tr>
@@ -4363,7 +4363,7 @@ function renderDrillObsTable(rows) {
       <td>${visStr}</td>
       <td>${skyStr}</td>
       <td>${ceilStr}</td>
-      <td>${r.altimeter_inhg || '—'}</td>
+      <td>${r.altimeter_inhg ? parseFloat(r.altimeter_inhg).toFixed(2) : '—'}</td>
       <td class="wx-cell" title="${r.wx_string || ''}">${r.wx_string || '—'}</td>
       <td class="fc-cell" style="color:${fcStyle};">${r.flight_category || '—'}</td>
     </tr>`;
