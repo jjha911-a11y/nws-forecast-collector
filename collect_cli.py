@@ -5,9 +5,22 @@ CLI (Daily Climate Report) Collector for KLAS (Las Vegas)
 Fetches the NWS CLI product for LAS and parses it into a structured
 CSV row — one row per calendar day of observation.
 
-Verified against actual VEF/LAS CLI format (April 2026).
+Verified against actual VEF/LAS CLI format (April and December 2026).
+
+NWS issues two reports a day. The afternoon one covers the day so far; the
+one issued after midnight is final. Only final reports are stored. Each run
+stores every final report still listed that is not in the CSV yet, so a late
+or missed run is made up by the next one.
+
+Repairing the stored file, from Iowa State University's archive of the same
+reports (https://mesonet.agron.iastate.edu). Run by hand, not scheduled:
+  python collect_cli.py --repair          add missing days, fill blanks, and
+                                          set rainfall and sky cover
+  python collect_cli.py --repair --final  also replace afternoon readings of
+                                          temperature, wind, etc. with final
 """
 
+import argparse
 import requests
 import csv
 import os
@@ -19,6 +32,7 @@ from datetime import datetime, timezone, date, timedelta
 # ── Configuration ──────────────────────────────────────────────────────────────
 STATION     = "LAS"
 OUTPUT_FILE = "data/observations_cli.csv"
+IEM_BASE    = "https://mesonet.agron.iastate.edu"
 
 HEADERS = {
     "User-Agent": "CLI-Collector/2.0 (github-actions; klas-verification)",
@@ -103,16 +117,28 @@ def nws_get(url, retries=3, timeout=20):
             time.sleep(10)
 
 
-def fetch_latest_cli():
+def lst(issued_at):
+    """Issue time in Las Vegas standard time, the clock climate days run on."""
+    return datetime.fromisoformat(issued_at.replace("Z", "+00:00")).astimezone(
+        timezone(timedelta(hours=-8)))
+
+def is_final(obs_date, issued_at):
+    """True if the report was issued after its day ended."""
+    return bool(obs_date) and str(lst(issued_at).date()) > obs_date
+
+def fetch_new_finals(existing_dates):
+    """Yield (product_id, issued_at, text) for listed reports worth reading."""
     list_url = f"https://api.weather.gov/products/types/CLI/locations/{STATION}"
     products = nws_get(list_url).json().get("@graph", [])
     if not products:
         raise RuntimeError(f"No CLI products found for {STATION}")
-    latest     = products[0]
-    product_id = latest["id"]
-    issued_at  = latest.get("issuanceTime", "")
-    text       = nws_get(f"https://api.weather.gov/products/{product_id}").json().get("productText", "")
-    return product_id, issued_at, text
+    for p in products:
+        when = lst(p["issuanceTime"])
+        # Reports issued before noon cover the previous day
+        if when.hour >= 12 or str(when.date() - timedelta(days=1)) in existing_dates:
+            continue
+        text = nws_get(f"https://api.weather.gov/products/{p['id']}").json().get("productText", "")
+        yield p["id"], p["issuanceTime"], text
 
 
 # ── Parsing helpers ────────────────────────────────────────────────────────────
@@ -168,25 +194,25 @@ def parse_temperature(text):
     """
     temp = {}
 
-    m = re.search(
-        r'MAXIMUM\s+([\-\d]+)\s+(\d{1,2}:\d{2}\s*(?:AM|PM))\s+([\-\d]+)\s+(\d{4})\s+([\-\d]+)\s+([\-+\d]+)',
-        text, re.I
-    )
+    # R after the value marks a record; MM stands in for a missing time
+    def extreme(label):
+        return re.search(
+            label + r'\s+(-?\d+)R?\s+(\d{1,2}:\d{2}\s*(?:AM|PM)|MM)\s+(-?\d+)\s+(\d{4})\s+(-?\d+)\s+([-+]?\d+)',
+            text, re.I)
+
+    m = extreme('MAXIMUM')
     if m:
         temp['max']              = pi(m.group(1))
-        temp['max_time']         = m.group(2).strip()
+        temp['max_time']         = m.group(2).strip() if m.group(2).upper() != 'MM' else None
         temp['record_high']      = pi(m.group(3))
         temp['record_high_year'] = pi(m.group(4))
         temp['normal_high']      = pi(m.group(5))
         temp['dep_max']          = pi(m.group(6))
 
-    m = re.search(
-        r'MINIMUM\s+([\-\d]+)\s+(\d{1,2}:\d{2}\s*(?:AM|PM))\s+([\-\d]+)\s+(\d{4})\s+([\-\d]+)\s+([\-+\d]+)',
-        text, re.I
-    )
+    m = extreme('MINIMUM')
     if m:
         temp['min']             = pi(m.group(1))
-        temp['min_time']        = m.group(2).strip()
+        temp['min_time']        = m.group(2).strip() if m.group(2).upper() != 'MM' else None
         temp['record_low']      = pi(m.group(3))
         temp['record_low_year'] = pi(m.group(4))
         temp['normal_low']      = pi(m.group(5))
@@ -212,7 +238,10 @@ def parse_precipitation(text):
     """
     precip = {}
 
-    m = re.search(r'^\s*TODAY\s+([\d.T]+)', text, re.I | re.M)
+    # Final reports say YESTERDAY, afternoon ones TODAY. Read only the
+    # precipitation block: snowfall uses the same labels.
+    block = re.search(r'^PRECIPITATION.*?(?=^SNOWFALL|^DEGREE DAYS|^WIND|\Z)', text, re.I | re.M | re.S)
+    m = block and re.search(r'^\s*(?:TODAY|YESTERDAY)\s+([\d.]+|T)', block.group(0), re.I | re.M)
     if m: precip['today'] = pn(m.group(1))
 
     # Month to date: first value is observed, then skip optional last-year,
@@ -298,8 +327,9 @@ def parse_wind(text):
 
 
 def parse_sky(text):
+    """The report gives a fraction (0.0-1.0); the column holds tenths (0-10)."""
     m = re.search(r'AVERAGE SKY COVER\s+([\d.]+)', text, re.I)
-    return {'avg_cover': pn(m.group(1))} if m else {}
+    return {'avg_cover': round(pn(m.group(1)) * 10)} if m else {}
 
 
 def parse_sunshine(text):
@@ -354,7 +384,7 @@ def parse_weather_conditions(text):
     Skip the preamble line and grab the actual condition text.
     """
     m = re.search(
-        r'WEATHER CONDITIONS\s*\n.*?RECORDED TODAY\.\s*\n([\s\S]*?)(?:\n\s*\n|\$\$)',
+        r'WEATHER CONDITIONS\s*\n.*?RECORDED (?:TODAY|YESTERDAY)\.[^\n]*\n([\s\S]*?)(?:\n\s*\n|\$\$)',
         text, re.I
     )
     if m:
@@ -475,6 +505,82 @@ def load_existing_dates():
     return seen
 
 
+# ── Repair from the Iowa State archive ─────────────────────────────────────────
+def repair(replace_with_final):
+    """Correct the stored file from the final reports, listing every change."""
+    with open(OUTPUT_FILE, newline="") as f:
+        rows = {r["obs_date"]: r for r in csv.DictReader(f)}
+    if not rows:
+        raise RuntimeError("no stored rows to repair")
+    first, today = min(rows), str(lst(datetime.now(timezone.utc).isoformat()).date())
+
+    finals = {}
+    for year in range(int(first[:4]), int(today[:4]) + 1):
+        url = f"{IEM_BASE}/json/cli.py?station=K{STATION}&year={year}"
+        for r in nws_get(url, timeout=120).json()["results"]:
+            stamp  = datetime.strptime(r["product"][:12], "%Y%m%d%H%M")
+            issued = stamp.strftime("%Y-%m-%dT%H:%M:00+00:00")
+            if first <= r["valid"] < today and is_final(r["valid"], issued):
+                finals[r["valid"]] = (r, issued)
+    print(f"  Final reports in the archive since {first}: {len(finals)}")
+
+    now, log, added = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), [], 0
+    skip = ("product_id", "issued_at", "retrieved_at")
+
+    def change(row, col, new):
+        new, old = str(new), row[col]
+        try: same = float(old) == float(new)
+        except ValueError: same = old == new
+        if new != "" and not same:
+            log.append((row["obs_date"], col, old or "blank", new))
+            row[col] = new
+
+    for day, (r, issued) in sorted(finals.items()):
+        row      = rows.get(day)
+        imported = row is not None and not row["issued_at"]
+        afternoon = row is not None and not imported and not is_final(day, row["issued_at"])
+        # Read the full report only where the summary is not enough
+        if row is None or afternoon or not row["max_temp_f"] or not row["min_temp_f"]:
+            time.sleep(1)
+            text = nws_get(f"{IEM_BASE}{r['link']}").text
+            full = build_row(r["product"], issued, text, now)
+            if full["obs_date"] != day:
+                print(f"  !! {day}: archive report is dated {full['obs_date']}, skipped")
+                continue
+            if row is None:
+                rows[day] = {k: str(v) for k, v in full.items()}
+                added += 1
+                print(f"  Added {day}: high {full['max_temp_f']}°F, low {full['min_temp_f']}°F, "
+                      f"rain {full['precip_today_in']} in")
+                continue
+            for col in CSV_COLUMNS:
+                if col not in skip and (row[col] == "" or (afternoon and replace_with_final)):
+                    change(row, col, full[col])
+            if afternoon and replace_with_final:
+                row.update({k: full[k] for k in skip})
+        # Rainfall and sky cover come from the final report on every row
+        if r["precip"] not in (None, "M"):
+            change(row, "precip_today_in", 0.001 if r["precip"] == "T" else float(r["precip"]))
+        if not imported and r["average_sky_cover"] not in (None, "M"):
+            change(row, "sky_cover_tenths", round(float(r["average_sky_cover"]) * 10))
+
+    tmp = OUTPUT_FILE + ".tmp"
+    with open(tmp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
+        w.writeheader()
+        w.writerows(rows[d] for d in sorted(rows))
+    os.replace(tmp, OUTPUT_FILE)
+
+    counts = {}
+    for day, col, old, new in log:
+        counts[col] = counts.get(col, 0) + 1
+        if col != "sky_cover_tenths" and not (col == "precip_today_in" and float(new) == 0):
+            print(f"  {day}  {col}: {old} -> {new}")
+    print(f"\n  Days added: {added}")
+    for col, n in counts.items():
+        print(f"  {col}: {n} changed")
+
+
 # ── Main ───────────────────────────────────────────────────────────────────────
 def main():
     retrieved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -486,28 +592,26 @@ def main():
     existing_dates = load_existing_dates()
     print(f"  Existing observation dates: {len(existing_dates)}")
 
-    print("  Fetching latest CLI product…")
-    product_id, issued_at, text = fetch_latest_cli()
-    print(f"  Product ID  : {product_id}")
-    print(f"  Issued at   : {issued_at}")
+    print("  Looking for final CLI reports not stored yet…")
+    new = 0
+    for product_id, issued_at, text in fetch_new_finals(existing_dates):
+        row = build_row(product_id, issued_at, text, retrieved_at)
+        obs_date = row["obs_date"]
+        if not is_final(obs_date, issued_at) or obs_date in existing_dates:
+            continue
+        for col in ("max_temp_f", "min_temp_f", "precip_today_in"):
+            if row[col] == "":
+                print(f"  ?? {obs_date}: could not read {col}; check the report format")
+        with open(OUTPUT_FILE, "a", newline="") as f:
+            csv.DictWriter(f, fieldnames=CSV_COLUMNS).writerow(row)
+        existing_dates.add(obs_date)
+        new += 1
+        report(row)
+    print(f"\n  Done. New days: {new}")
 
-    print("  Parsing…")
-    row = build_row(product_id, issued_at, text, retrieved_at)
-    obs_date = row.get("obs_date", "")
 
-    if not obs_date:
-        print("\n  ERROR — could not determine observation date.")
-        sys.exit(1)
-
-    print(f"  Observation date: {obs_date}")
-
-    if obs_date in existing_dates:
-        print(f"\n  SKIP — {obs_date} already in CSV. No rows written.")
-        return
-
-    with open(OUTPUT_FILE, "a", newline="") as f:
-        csv.DictWriter(f, fieldnames=CSV_COLUMNS).writerow(row)
-
+def report(row):
+    obs_date = row["obs_date"]
     print(f"\n  NEW — wrote observation for {obs_date}")
     print(f"\n  Temp  : High {row['max_temp_f']}°F at {row['max_temp_time']}"
           f"  Low {row['min_temp_f']}°F at {row['min_temp_time']}"
@@ -517,7 +621,7 @@ def main():
     print(f"  Wind  : Avg {row['avg_wind_speed_mph']} mph"
           f"  Max {row['max_wind_speed_mph']} mph ({row['max_wind_dir_compass']})"
           f"  Gust {row['peak_gust_mph']} mph ({row['peak_gust_dir_compass']})")
-    print(f"  Precip: {row['precip_today_in'] or '0.00'} in"
+    print(f"  Precip: {row['precip_today_in']} in"
           f"  Month {row['precip_month_in']}"
           f"  YTD {row['precip_year_in']}"
           f"  Water Yr {row['precip_water_year_in']}")
@@ -527,11 +631,16 @@ def main():
           f"  Avg {row['rh_avg_pct']}%")
     if row['weather_conditions']:
         print(f"  WX    : {row['weather_conditions']}")
-    print(f"\n  Done.")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="KLAS daily climate report collector")
+    parser.add_argument("--repair", action="store_true", help="repair the stored file from the archive")
+    parser.add_argument("--final", action="store_true", help="with --repair: replace afternoon readings")
+    args = parser.parse_args()
     try:
+        if args.repair:
+            repair(args.final)
         main()
     except requests.exceptions.RequestException as e:
         print(f"\nERROR: Network request failed: {e}", file=sys.stderr)
