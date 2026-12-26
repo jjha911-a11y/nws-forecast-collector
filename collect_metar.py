@@ -5,9 +5,9 @@ METAR Collector for KLAS (Las Vegas)
 Fetches hourly METAR observations from the Aviation Weather Center API
 (aviationweather.gov) and appends them to a growing CSV file.
 
-Each run fetches the last 3 hours of METARs and writes any that are not
-already in the CSV. Running 4x per day (every 6 hours) with a 3-hour
-lookback ensures complete coverage with overlap for reliability.
+Each run asks for everything the API still holds (15 days) and writes any
+observations not already in the CSV. GitHub often starts scheduled runs hours
+late, so a short lookback leaves gaps; this one refills them on the next run.
 
 Source: https://aviationweather.gov/api/data/metar
   - Free, no API key required
@@ -24,6 +24,7 @@ Scheduled: runs alongside collect_forecast.py (4x daily).
 
 import requests
 import csv
+import math
 import os
 import sys
 import time
@@ -32,8 +33,7 @@ from datetime import datetime, timezone, date
 # ── Configuration ──────────────────────────────────────────────────────────────
 STATION     = "KLAS"
 OUTPUT_FILE = "data/observations_metar.csv"
-LOOKBACK_HOURS = 7   # fetch 7 hours per run — covers full 6-hour interval
-                     # plus 1-hour buffer, so a missed run leaves no gaps
+LOOKBACK_HOURS = 360 # all 15 days the API keeps, in one request (~400 rows)
 
 AWC_BASE = "https://aviationweather.gov/api/data/metar"
 HEADERS  = {
@@ -97,18 +97,21 @@ def kt_to_mph(kt):
     return round(kt * 1.15078, 1)
 
 def compute_rh(temp_c, dewp_c):
-    """August-Roche-Magnus approximation."""
-    if temp_c is None or dewp_c is None: return None
+    """Relative humidity % (August-Roche-Magnus approximation)."""
     try:
-        num   = 17.625 * float(dewp_c)  / (243.04 + float(dewp_c))
-        denom = 17.625 * float(temp_c)  / (243.04 + float(temp_c))
-        rh    = 100 * (num - denom)
-        # Very dry desert air (dewpoint far below temp) legitimately gives low RH;
-        # use the simpler approximation rh ≈ 100 - 5*(T-Td) as a sanity floor
-        rh2   = max(0, 100 - 5 * (float(temp_c) - float(dewp_c)))
-        return max(1, min(100, round(max(rh, rh2) if rh < 0 else rh)))
+        t, td = float(temp_c), float(dewp_c)
     except (TypeError, ValueError):
         return None
+    e = lambda x: math.exp(17.625 * x / (243.04 + x))
+    return max(1, min(100, round(100 * e(td) / e(t))))
+
+def altimeter_inhg(value):
+    """The API reports the altimeter in hPa; convert it to inHg."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(value / 33.8639 if value > 100 else value, 2)
 
 def degrees_to_compass(deg):
     if deg is None: return None
@@ -271,7 +274,7 @@ def parse_observation(ob, retrieved_at):
     fc = ob.get("flightCategory") or flight_category(vis_num, ceil_ft)
 
     # Pressure
-    altim = ob.get("altim")   # inHg in AWC JSON
+    altim = altimeter_inhg(ob.get("altim"))
     slp   = ob.get("slp")     # mb
 
     # Precip accumulations (may be None)
@@ -305,7 +308,7 @@ def parse_observation(ob, retrieved_at):
         "sky_cover_pct":         v(sky_pct),
         "ceiling_ft":            v(ceil_ft),
         "cloud_layers":          cloud_str,
-        "altimeter_inhg":        v(round(altim, 2) if altim else None),
+        "altimeter_inhg":        v(altim),
         "sea_level_pressure_mb": v(slp),
         "precip_1hr_in":         pn(ob.get("precip")),
         "precip_3hr_in":         pn(ob.get("pcp3hr")),
@@ -351,6 +354,34 @@ def load_existing_timestamps():
     return seen
 
 
+def repair_existing():
+    """
+    Correct rows stored before Dec 2026: humidity came from a wrong formula
+    and altimeter_inhg held hPa. Only those two columns are touched, and the
+    file is rewritten only if something changes, so this is safe every run.
+    """
+    with open(OUTPUT_FILE, newline="") as f:
+        rows = list(csv.DictReader(f))
+    changed = 0
+    for row in rows:
+        rh, alt = compute_rh(row["temp_c"], row["dewpoint_c"]), altimeter_inhg(row["altimeter_inhg"])
+        fixed = {
+            "relative_humidity": row["relative_humidity"] if rh is None else str(rh),
+            "altimeter_inhg":    row["altimeter_inhg"] if alt is None else str(alt),
+        }
+        if any(row[k] != val for k, val in fixed.items()):
+            row.update(fixed)
+            changed += 1
+    if changed:
+        tmp = OUTPUT_FILE + ".tmp"
+        with open(tmp, "w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(tmp, OUTPUT_FILE)
+    print(f"  Repaired rows (humidity/altimeter): {changed}")
+
+
 # ── Main ───────────────────────────────────────────────────────────────────────
 def main():
     retrieved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -359,6 +390,7 @@ def main():
     print(f"Retrieved at: {retrieved_at}")
 
     ensure_output_file()
+    repair_existing()
     existing = load_existing_timestamps()
     print(f"  Existing observations in CSV: {len(existing)}")
 
