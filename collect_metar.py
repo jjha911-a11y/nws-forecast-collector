@@ -83,7 +83,7 @@ CSV_COLUMNS = [
     "altimeter_inhg",        # altimeter setting inHg
     "sea_level_pressure_mb", # sea level pressure mb
     # ── Precipitation ─────────────────────────────────────────────────────────
-    "precip_1hr_in",         # 1-hour precipitation inches
+    "precip_1hr_in",         # 1-hour precipitation inches (trace = 0.001, as in CLI)
     "precip_3hr_in",         # 3-hour precipitation inches
     "precip_6hr_in",         # 6-hour precipitation inches
     "precip_24hr_in",        # 24-hour precipitation inches
@@ -289,8 +289,11 @@ def parse_observation(ob, retrieved_at):
     # Precip accumulations (may be None)
     def pn(val):
         if val is None or val == "": return ""
-        try: return round(float(val), 2)
-        except: return ""
+        try: val = float(val)
+        except (TypeError, ValueError): return ""
+        # A trace arrives as 0.005; store 0.001 like the CLI file, so it
+        # can't be mistaken for a measurable 0.01
+        return 0.001 if 0 < val < 0.0099 else round(val, 2)
 
     def v(val):
         return val if val is not None else ""
@@ -454,7 +457,8 @@ def load_existing_timestamps():
 def repair_existing():
     """
     Correct rows stored before Dec 2026: humidity came from a wrong formula,
-    altimeter_inhg held hPa, and clear skies left sky_cover_pct blank. Only
+    altimeter_inhg held hPa, clear skies left sky_cover_pct blank, and a trace
+    of rain (P0000, 60000 or 70000 in the raw report) was stored as 0.01. Only
     those columns are touched, and the file is rewritten only if something
     changes, so this is safe every run.
     """
@@ -469,6 +473,11 @@ def repair_existing():
         }
         if row["sky_cover_pct"] == "" and re.search(r" (CLR|SKC)\b", row["raw_metar"].partition(" RMK")[0]):
             fixed["sky_cover_pct"] = "0"
+        remarks = row["raw_metar"].partition(" RMK")[2]
+        for group, cols in (("P0000", ["precip_1hr_in"]), ("60000", ["precip_3hr_in", "precip_6hr_in"]),
+                            ("70000", ["precip_24hr_in"])):
+            if re.search(rf" {group}\b", remarks):
+                fixed.update({c: "0.001" for c in cols if row[c] == "0.01"})
         if any(row[k] != val for k, val in fixed.items()):
             row.update(fixed)
             changed += 1
