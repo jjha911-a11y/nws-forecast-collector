@@ -5257,3 +5257,10 @@ forecast_updated_at,retrieved_at,forecast_date,lead_days,high_temp_f,low_temp_f,
 2026-12-29T00:17:10+00:00,2026-12-29T01:54:21Z,2027-01-01,3,60,46,61.0,47.0,20,40,SE,47.5,79,98,0.01,4,62,,Rain Showers,Showers And Thunderstorms,slight_chance:rain_showers:light|chance:rain_showers:light|likely:rain_showers:light
 2026-12-29T00:17:10+00:00,2026-12-29T01:54:21Z,2027-01-02,4,56,37,57.0,38.0,24,38,SW,44.1,74,98,0.93,14,80,,Chance Rain Showers,Mostly Clear,definite:rain_showers:light|definite:rain_showers:moderate|slight_chance:thunderstorms:|chance:rain_showers:light|slight_chance:rain_showers:light
 2026-12-29T00:17:10+00:00,2026-12-29T01:54:21Z,2027-01-03,5,55,40,55.0,34.0,8,13,N,36.9,69,14,0.0,1,20,,Sunny,Partly Cloudy,
+2026-12-29T09:53:24+00:00,2026-12-29T14:54:52Z,2026-12-29,0,58,44,57.0,39.0,8,14,SSW,23.6,39,3,0.0,0,48,10.0,Mostly Sunny,Mostly Cloudy,
+2026-12-29T09:53:24+00:00,2026-12-29T14:54:52Z,2026-12-30,1,64,49,64.0,39.0,17,29,S,36.2,56,62,0.0,0,65,10.0,Partly Sunny,Rain Showers Likely,
+2026-12-29T09:53:24+00:00,2026-12-29T14:54:52Z,2026-12-31,2,62,47,62.0,46.0,16,28,SSE,44.6,68,62,0.03,2,76,,Rain Showers Likely,Chance Rain Showers,slight_chance:rain_showers:light|likely:rain_showers:light
+2026-12-29T09:53:24+00:00,2026-12-29T14:54:52Z,2027-01-01,3,59,45,60.0,44.0,18,33,SE,47.2,77,98,0.24,5,76,,Rain Showers,Showers And Thunderstorms,chance:rain_showers:light|definite:rain_showers:light
+2026-12-29T09:53:24+00:00,2026-12-29T14:54:52Z,2027-01-02,4,56,37,57.0,38.0,22,36,SW,43.6,73,98,0.79,15,79,,Chance Rain Showers then Partly Sunny,Mostly Clear,definite:rain_showers:moderate|slight_chance:thunderstorms:|definite:rain_showers:light|chance:rain_showers:light
+2026-12-29T09:53:24+00:00,2026-12-29T14:54:52Z,2027-01-03,5,55,40,55.0,34.0,8,13,NNE,36.3,66,18,0.0,0,19,,Sunny,Mostly Cloudy then Slight Chance Rain Showers,
+2026-12-29T09:53:24+00:00,2026-12-29T14:54:52Z,2027-01-04,6,55,41,55.0,39.0,5,7,ESE,37.0,69,18,0.0,1,55,,Slight Chance Rain Showers then Partly Sunny,Mostly Cloudy,slight_chance:rain_showers:light
