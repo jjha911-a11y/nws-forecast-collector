@@ -5271,3 +5271,10 @@ forecast_updated_at,retrieved_at,forecast_date,lead_days,high_temp_f,low_temp_f,
 2026-12-29T18:33:36+00:00,2026-12-29T20:02:14Z,2027-01-02,4,56,38,57.0,40.0,20,33,SSW,46.1,78,99,0.79,16,80,,Chance Rain Showers,Partly Cloudy,definite:rain_showers:moderate|slight_chance:thunderstorms:|definite:rain_showers:light|chance:rain_showers:light
 2026-12-29T18:33:36+00:00,2026-12-29T20:02:14Z,2027-01-03,5,55,42,55.0,36.0,8,12,S,39.4,77,15,0.0,0,30,,Mostly Sunny,Mostly Cloudy then Slight Chance Rain Showers,
 2026-12-29T18:33:36+00:00,2026-12-29T20:02:14Z,2027-01-04,6,56,41,55.0,38.0,7,9,SSW,40.2,74,15,0.0,0,62,,Slight Chance Rain Showers then Partly Sunny,Mostly Cloudy,slight_chance:rain_showers:light
+2026-12-29T22:13:02+00:00,2026-12-29T23:38:55Z,2026-12-29,0,58,45,58.0,41.0,7,13,SSW,25.6,36,3,0.0,0,32,10.0,Mostly Cloudy,Mostly Cloudy,
+2026-12-29T22:13:02+00:00,2026-12-29T23:38:55Z,2026-12-30,1,64,51,64.0,40.0,18,32,SSE,38.0,62,34,0.0,0,72,10.0,Partly Sunny,Mostly Cloudy then Chance Rain Showers,
+2026-12-29T22:13:02+00:00,2026-12-29T23:38:55Z,2026-12-31,2,63,48,63.0,52.0,17,30,S,46.2,71,57,0.1,2,81,,Rain Showers Likely,Chance Rain Showers,chance:rain_showers:light|likely:rain_showers:light
+2026-12-29T22:13:02+00:00,2026-12-29T23:38:55Z,2027-01-01,3,59,46,61.0,47.0,16,31,SE,48.4,83,99,0.16,6,75,,Rain Showers,Showers And Thunderstorms,chance:rain_showers:light|definite:rain_showers:light
+2026-12-29T22:13:02+00:00,2026-12-29T23:38:55Z,2027-01-02,4,56,38,57.0,40.0,20,33,SSW,46.1,78,99,0.79,16,80,,Chance Rain Showers,Partly Cloudy,definite:rain_showers:moderate|slight_chance:thunderstorms:|definite:rain_showers:light|chance:rain_showers:light
+2026-12-29T22:13:02+00:00,2026-12-29T23:38:55Z,2027-01-03,5,55,42,55.0,36.0,8,12,S,39.4,77,15,0.0,0,30,,Mostly Sunny,Mostly Cloudy then Slight Chance Rain Showers,
+2026-12-29T22:13:02+00:00,2026-12-29T23:38:55Z,2027-01-04,6,56,41,55.0,38.0,7,9,SSW,40.2,74,15,0.0,0,62,,Slight Chance Rain Showers then Partly Sunny,Mostly Cloudy,slight_chance:rain_showers:light
