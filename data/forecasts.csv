@@ -5327,3 +5327,10 @@ forecast_updated_at,retrieved_at,forecast_date,lead_days,high_temp_f,low_temp_f,
 2026-12-31T21:11:32+00:00,2026-12-31T23:37:05Z,2027-01-04,4,54,41,53.0,39.0,5,9,N,39.4,76,8,0.0,0,62,,Partly Sunny,Mostly Cloudy,
 2026-12-31T21:11:32+00:00,2026-12-31T23:37:05Z,2027-01-05,5,57,43,57.0,42.0,2,3,N,41.5,76,3,0.0,0,59,,Partly Sunny,Partly Cloudy,
 2026-12-31T21:11:32+00:00,2026-12-31T23:37:05Z,2027-01-06,6,60,44,60.0,43.0,3,5,N,40.4,67,1,0.0,0,34,,Mostly Sunny,Partly Cloudy,
+2026-12-31T23:58:58+00:00,2027-01-01T06:41:47Z,2027-01-01,0,61,48,60.0,47.0,17,37,SE,47.8,77,100,0.12,7,60,3.95,Light Rain Likely then Showers And Thunderstorms Likely,Showers And Thunderstorms,slight_chance:rain:light|chance:rain:light|likely:rain:light
+2026-12-31T23:58:58+00:00,2027-01-01T06:41:47Z,2027-01-02,1,57,36,57.0,42.0,21,36,SSW,46.7,79,100,0.8,14,77,10.0,Chance Rain Showers,Mostly Clear,likely:rain_showers:moderate|slight_chance:thunderstorms:|definite:rain_showers:moderate|definite:rain_showers:light|chance:rain_showers:light|slight_chance:rain_showers:light
+2026-12-31T23:58:58+00:00,2027-01-01T06:41:47Z,2027-01-03,2,55,41,55.0,34.0,9,13,SSE,36.1,68,8,0.0,0,34,,Partly Sunny,Mostly Cloudy,
+2026-12-31T23:58:58+00:00,2027-01-01T06:41:47Z,2027-01-04,3,54,41,53.0,39.0,5,9,N,39.4,76,8,0.0,0,62,,Partly Sunny,Mostly Cloudy,
+2026-12-31T23:58:58+00:00,2027-01-01T06:41:47Z,2027-01-05,4,57,43,57.0,42.0,2,3,N,41.5,76,3,0.0,0,59,,Partly Sunny,Partly Cloudy,
+2026-12-31T23:58:58+00:00,2027-01-01T06:41:47Z,2027-01-06,5,60,44,60.0,43.0,3,5,N,40.4,67,1,0.0,0,34,,Mostly Sunny,Partly Cloudy,
+2026-12-31T23:58:58+00:00,2027-01-01T06:41:47Z,2027-01-07,6,63,,62.0,44.0,3,6,SSE,39.5,63,8,0.0,1,34,,Mostly Sunny,,
